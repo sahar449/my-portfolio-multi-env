@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: portfolio-staging
+  name: portfolio-dev
   namespace: argocd
 spec:
   generators:
@@ -13,7 +13,7 @@ spec:
             wave: "3"
   template:
     metadata:
-      name: '{{service}}-staging'
+      name: '{{service}}-dev'
       namespace: argocd
       annotations:
         argocd.argoproj.io/sync-wave: '{{wave}}'
@@ -25,12 +25,12 @@ spec:
         path: 'ArgoCD/{{service}}/helm_chart'
         helm:
           valueFiles:
-            - values.staging.yaml
+            - values.dev.yaml
           parameters:
             - name: secrets.accountNumber
               value: ""  # injected by CI from AWS_ACCOUNT_NUMBER secret
       destination:
-        name: eksdemo-staging-cluster
+        name: in-cluster        # dev cluster's OWN Argo CD -> its own cluster
         namespace: default
       syncPolicy:
         automated:

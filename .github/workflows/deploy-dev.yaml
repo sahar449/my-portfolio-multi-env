@@ -1,0 +1,85 @@
+name: Deploy Dev
+
+on:
+  push:
+    branches: [dev]
+    paths: ['services/**', 'ArgoCD/**']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: write
+
+env:
+  AWS_REGION: us-west-2
+  ECR: ${{ secrets.AWS_ACCOUNT_NUMBER }}.dkr.ecr.us-west-2.amazonaws.com
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  deploy:
+    name: Deploy to Dev
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-actions-deploy-dev
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      # Pin the current dev :latest to an immutable SHA tag for this deploy
+      - name: Tag dev image with SHA
+        run: |
+          for service in frontend backend; do
+            docker pull "${{ env.ECR }}/${service}-dev:latest"
+            docker tag  "${{ env.ECR }}/${service}-dev:latest" "${{ env.ECR }}/${service}-dev:${{ github.sha }}"
+            docker push "${{ env.ECR }}/${service}-dev:${{ github.sha }}"
+          done
+
+      - name: Install yq
+        run: |
+          wget -qO /usr/local/bin/yq \
+            https://github.com/mikefarah/yq/releases/download/v4.44.1/yq_linux_amd64
+          chmod +x /usr/local/bin/yq
+
+      - name: Update dev image tags in Git (GitOps)
+        run: |
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "github-actions[bot]"
+          git pull --rebase
+          sed -i "s|tag:.*|tag: \"${{ github.sha }}\"|" ArgoCD/frontend/helm_chart/values.dev.yaml
+          sed -i "s|repository:.*|repository: \"${{ env.ECR }}/frontend-dev\"|" ArgoCD/frontend/helm_chart/values.dev.yaml
+          sed -i "s|tag:.*|tag: \"${{ github.sha }}\"|" ArgoCD/backend/helm_chart/values.dev.yaml
+          sed -i "s|repository:.*|repository: \"${{ env.ECR }}/backend-dev\"|" ArgoCD/backend/helm_chart/values.dev.yaml
+          yq e '(.spec.template.spec.source.helm.parameters[] | select(.name == "secrets.accountNumber")).value = "${{ secrets.AWS_ACCOUNT_NUMBER }}"' \
+            -i ArgoCD/apps/dev/portfolio-dev-appset.yaml
+          git add ArgoCD/
+          git diff --staged --quiet || git commit -m "cd: dev image ${{ github.sha }} [skip actions]"
+          git push
+
+      - name: Connect to dev cluster (its own ArgoCD host)
+        run: aws eks update-kubeconfig --region ${{ env.AWS_REGION }} --name eksdemo-dev-cluster
+
+      - name: Sync ArgoCD dev
+        run: kubectl apply -f ArgoCD/bootstrap/root-app-dev.yaml || true
+
+      - name: Wait for dev to be healthy
+        run: |
+          for i in $(seq 1 40); do
+            F=$(kubectl get application frontend-dev -n argocd \
+              -o jsonpath='{.status.health.status}' 2>/dev/null || echo "NotFound")
+            B=$(kubectl get application backend-dev -n argocd \
+              -o jsonpath='{.status.health.status}' 2>/dev/null || echo "NotFound")
+            echo "Attempt $i — frontend: $F, backend: $B"
+            [ "$F" = "Healthy" ] && [ "$B" = "Healthy" ] && break
+            [ "$i" -eq 40 ] && exit 1
+            sleep 15
+          done

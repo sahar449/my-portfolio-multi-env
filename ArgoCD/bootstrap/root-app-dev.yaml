@@ -1,7 +1,8 @@
+# Applied to the DEV cluster's OWN Argo CD (standalone). Watches only the dev apps.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: root
+  name: root-dev
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -10,9 +11,9 @@ spec:
   source:
     repoURL: https://github.com/sahar449/my-portfolio-multi-env.git
     targetRevision: HEAD
-    path: ArgoCD/apps
+    path: ArgoCD/apps/dev
   destination:
-    server: https://kubernetes.default.svc
+    server: https://kubernetes.default.svc   # this (dev) cluster only
     namespace: argocd
   syncPolicy:
     automated:

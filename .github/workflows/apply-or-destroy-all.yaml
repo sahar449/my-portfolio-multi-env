@@ -115,16 +115,6 @@ jobs:
           tflint --init --config ../../.tflint.hcl || true
           tflint --minimum-failure-severity=error --config ../../.tflint.hcl || true
 
-      - name: Validate Staging
-        working-directory: infra/envs/staging
-        run: terraform init -upgrade && terraform validate
-
-      - name: TFLint Staging
-        working-directory: infra/envs/staging
-        run: |
-          tflint --init --config ../../.tflint.hcl || true
-          tflint --minimum-failure-severity=error --config ../../.tflint.hcl || true
-
       - name: Validate Production
         working-directory: infra/envs/production
         run: terraform init -upgrade && terraform validate
@@ -156,29 +146,6 @@ jobs:
         run: terraform init -upgrade
       - name: Terraform Apply
         working-directory: infra/envs/dev
-        run: terraform apply -auto-approve
-
-  apply-staging:
-    name: Apply Staging
-    runs-on: ubuntu-latest
-    needs: [lint]
-    if: ${{ inputs.action == 'apply' }}
-    environment: staging
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v2
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-region: ${{ env.AWS_REGION }}
-          role-session-name: github-actions-apply-staging
-      - name: Terraform Init
-        working-directory: infra/envs/staging
-        run: terraform init -upgrade
-      - name: Terraform Apply
-        working-directory: infra/envs/staging
         env:
           TF_VAR_admin_username: ${{ secrets.AWS_USER }}
         run: terraform apply -auto-approve
@@ -231,55 +198,6 @@ jobs:
           kubectl delete applications --all -n argocd --ignore-not-found || true
           kubectl delete appprojects --all -n argocd --ignore-not-found || true
 
-  pre-delete-staging:
-    name: Pre-delete Staging VPC Resources
-    runs-on: ubuntu-latest
-    needs: [delete-argocd-apps]
-    if: ${{ always() && inputs.action == 'destroy' }}
-    environment: staging
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v2
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-region: ${{ env.AWS_REGION }}
-          role-session-name: github-actions-pre-delete-staging
-      - name: Get VPC name
-        working-directory: infra/envs/staging
-        run: |
-          terraform init -upgrade
-          VPC_NAME=$(terraform output -raw vpc_name 2>/dev/null || echo "")
-          echo "VPC_NAME=${VPC_NAME}" >> "$GITHUB_ENV"
-      - name: Cleanup VPC resources
-        run: |
-          VPC_ID=$(aws ec2 describe-vpcs \
-            --filters "Name=tag:Name,Values=${VPC_NAME}" \
-            --query "Vpcs[0].VpcId" --output text 2>/dev/null || echo "")
-          if [ -z "${VPC_ID}" ] || [ "${VPC_ID}" = "None" ]; then exit 0; fi
-
-          LB_ARNS=$(aws elbv2 describe-load-balancers \
-            --query "LoadBalancers[?VpcId=='${VPC_ID}'].LoadBalancerArn" --output text || true)
-          for arn in ${LB_ARNS}; do aws elbv2 delete-load-balancer --load-balancer-arn "$arn" || true; done
-          [ -n "${LB_ARNS}" ] && sleep 15
-
-          TG_ARNS=$(aws elbv2 describe-target-groups \
-            --query "TargetGroups[?VpcId=='${VPC_ID}'].TargetGroupArn" --output text || true)
-          for arn in ${TG_ARNS}; do aws elbv2 delete-target-group --target-group-arn "$arn" || true; done
-
-          SGS=$(aws ec2 describe-security-groups \
-            --filters "Name=vpc-id,Values=${VPC_ID}" \
-            --query "SecurityGroups[?GroupName!='default'].GroupId" --output text || true)
-          for sg in ${SGS}; do aws ec2 delete-security-group --group-id "$sg" || true; done
-
-          ENIS=$(aws ec2 describe-network-interfaces \
-            --filters "Name=vpc-id,Values=${VPC_ID}" \
-            --query "NetworkInterfaces[?Status=='available'].NetworkInterfaceId" --output text || true)
-          for eni in ${ENIS}; do aws ec2 delete-network-interface --network-interface-id "$eni" || true; done
-
   pre-delete-prod:
     name: Pre-delete Prod VPC Resources
     runs-on: ubuntu-latest
@@ -329,32 +247,6 @@ jobs:
             --query "NetworkInterfaces[?Status=='available'].NetworkInterfaceId" --output text || true)
           for eni in ${ENIS}; do aws ec2 delete-network-interface --network-interface-id "$eni" || true; done
 
-  destroy-staging:
-    name: Destroy Staging
-    runs-on: ubuntu-latest
-    needs: [pre-delete-staging]
-    if: ${{ always() && inputs.action == 'destroy' }}
-    environment: staging
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v2
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-region: ${{ env.AWS_REGION }}
-          role-session-name: github-actions-destroy-staging
-      - name: Terraform Init
-        working-directory: infra/envs/staging
-        run: terraform init -upgrade
-      - name: Terraform Destroy
-        working-directory: infra/envs/staging
-        run: terraform destroy -auto-approve
-      - name: Cleanup state
-        run: aws s3 rm s3://${{ env.TF_STATE_BUCKET }}/eksdemo/staging/ --recursive || true
-
   destroy-prod:
     name: Destroy Prod
     runs-on: ubuntu-latest
@@ -384,7 +276,7 @@ jobs:
   destroy-dev:
     name: Destroy Dev
     runs-on: ubuntu-latest
-    needs: [destroy-staging, destroy-prod]
+    needs: [destroy-prod]
     if: ${{ always() && inputs.action == 'destroy' }}
     environment: dev
     steps:
