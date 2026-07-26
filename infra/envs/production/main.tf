@@ -1,4 +1,4 @@
-### prod environment — full stack, separate from dev and staging ###
+### prod environment — full stack, its OWN cluster + its OWN Argo CD (standalone) ###
 
 module "ecr_frontend" {
   source    = "../../modules/ecr"

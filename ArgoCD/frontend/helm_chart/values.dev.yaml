@@ -3,8 +3,8 @@ app:
   namespace: default
   replicas: 1
   image:
-    repository: "634647866665.dkr.ecr.us-west-2.amazonaws.com/frontend-staging"
-    tag: "3b09ce7fa99cdb2f679c7c4a940c7330135ee674"
+    repository: "634647866665.dkr.ecr.us-west-2.amazonaws.com/frontend-dev"
+    tag: "latest"
     pullPolicy: Always
   securityContext:
     runAsUser: 1000
@@ -47,13 +47,13 @@ ingress:
     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '15'
     alb.ingress.kubernetes.io/healthy-threshold-count: '2'
     alb.ingress.kubernetes.io/unhealthy-threshold-count: '2'
-    alb.ingress.kubernetes.io/tags: ManagedBy=argocd,Application=portfolio,Environment=staging
-    alb.ingress.kubernetes.io/load-balancer-name: portfolio-staging-alb
+    alb.ingress.kubernetes.io/tags: ManagedBy=argocd,Application=portfolio,Environment=dev
+    alb.ingress.kubernetes.io/load-balancer-name: portfolio-dev-alb
     alb.ingress.kubernetes.io/load-balancer-attributes: deletion_protection.enabled=false
     alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=10
-    external-dns.alpha.kubernetes.io/hostname: staging.saharbittman.com
+    external-dns.alpha.kubernetes.io/hostname: dev.saharbittman.com
   hosts:
-    - host: staging.saharbittman.com
+    - host: dev.saharbittman.com
       paths:
         - path: /api/backend
           pathType: Prefix

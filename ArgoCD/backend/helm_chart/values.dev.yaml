@@ -3,7 +3,7 @@ app:
   namespace: default
   replicas: 1
   image:
-    repository: "634647866665.dkr.ecr.us-west-2.amazonaws.com/backend-staging"
+    repository: "634647866665.dkr.ecr.us-west-2.amazonaws.com/backend-dev"
     tag: "latest"
     pullPolicy: Always
   securityContext:
@@ -31,7 +31,7 @@ secrets:
   providerClassName: rds-secret-provider
   mountPath: /mnt/rds-secret
   k8sSecretName: rds-credentials
-  rdsSecretName: "rds-creds-staging"
+  rdsSecretName: "rds-creds-dev"      # matches dev tfvars secret_name
 resources:
   requests:
     memory: 64Mi

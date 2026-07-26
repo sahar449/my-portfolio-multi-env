@@ -36,12 +36,12 @@ jobs:
 
       - uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Promote staging → prod ECR
+      - name: Promote dev → prod ECR
         run: |
           for service in frontend backend; do
-            docker pull  "${{ env.ECR }}/${service}-staging:latest"
-            docker tag   "${{ env.ECR }}/${service}-staging:latest" "${{ env.ECR }}/${service}-prod:${{ github.sha }}"
-            docker tag   "${{ env.ECR }}/${service}-staging:latest" "${{ env.ECR }}/${service}-prod:latest"
+            docker pull  "${{ env.ECR }}/${service}-dev:latest"
+            docker tag   "${{ env.ECR }}/${service}-dev:latest" "${{ env.ECR }}/${service}-prod:${{ github.sha }}"
+            docker tag   "${{ env.ECR }}/${service}-dev:latest" "${{ env.ECR }}/${service}-prod:latest"
             docker push  "${{ env.ECR }}/${service}-prod:${{ github.sha }}"
             docker push  "${{ env.ECR }}/${service}-prod:latest"
           done
@@ -71,7 +71,7 @@ jobs:
         run: aws eks update-kubeconfig --region ${{ env.AWS_REGION }} --name eksdemo-prod-cluster
 
       - name: Sync ArgoCD prod
-        run: kubectl apply -f ArgoCD/bootstrap/root-app.yaml || true
+        run: kubectl apply -f ArgoCD/bootstrap/root-app-prod.yaml || true
 
       - name: Wait for prod to be healthy
         run: |

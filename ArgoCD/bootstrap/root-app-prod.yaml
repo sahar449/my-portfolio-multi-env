@@ -1,0 +1,21 @@
+# Applied to the PROD cluster's OWN Argo CD (standalone). Watches only the prod apps.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sahar449/my-portfolio-multi-env.git
+    targetRevision: HEAD
+    path: ArgoCD/apps/prod
+  destination:
+    server: https://kubernetes.default.svc   # this (prod) cluster only
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
