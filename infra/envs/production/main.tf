@@ -28,9 +28,13 @@ module "eks" {
   private_subnet_ids = module.vpc.private_subnet_ids
   public_subnet_ids  = module.vpc.public_subnet_ids
 
-  admin_access_entries = var.admin_username != "" ? [
-    "arn:aws:iam::${data.aws_caller_identity.current.account_id}:user/${var.admin_username}"
-  ] : []
+  admin_access_entries = concat(
+    var.admin_username != "" ? [
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:user/${var.admin_username}"
+    ] : [],
+    # CI role that runs terraform — needs cluster-admin so helm_release (Argo CD/ALB) can auth
+    ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/github"]
+  )
 }
 
 module "iam" {
